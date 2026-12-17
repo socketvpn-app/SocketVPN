@@ -601,12 +601,10 @@
 
     confirmPayBtn.addEventListener("click", function () {
       haptic("medium");
-      var botPayUrl = "https://" + "t.me/" + BOT_USERNAME + "?start=buy_" + selectedTariff.id + "_" + payCurrency;
-      if (tg && tg.openTelegramLink) {
-        tg.openTelegramLink(botPayUrl);
-        setTimeout(function () { if (tg.close) tg.close(); }, 300);
+      if (tg && tg.close) {
+        tg.close();
       } else {
-        window.open(botPayUrl, "_blank");
+        window.open("https://" + "t.me/" + BOT_USERNAME, "_blank");
       }
     });
 
