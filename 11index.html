@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SocketVPN</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #07080c;
+      --bg-gradient: radial-gradient(circle at 20% 15%, rgba(0, 102, 255, 0.24), transparent 45%),
+                     radial-gradient(circle at 85% 80%, rgba(192, 200, 214, 0.14), transparent 50%), #07080c;
+      --glass-bg: rgba(22, 26, 36, 0.72);
+      --glass-border: rgba(210, 220, 235, 0.16);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --text-primary: #ffffff;
+      --text-secondary: #9aa4b8;
+      --accent-blue: #0a84ff;
+      --accent-blue-glow: rgba(10, 132, 255, 0.45);
+      --pill-bg: #141822;
+      --shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+    }
+    body.light-theme {
+      --bg-primary: #f2f5fa;
+      --bg-gradient: radial-gradient(circle at 20% 15%, rgba(10, 132, 255, 0.15), transparent 45%),
+                     radial-gradient(circle at 85% 80%, rgba(140, 155, 180, 0.2), transparent 50%), #f2f5fa;
+      --glass-bg: rgba(255, 255, 255, 0.82);
+      --glass-border: rgba(15, 23, 42, 0.1);
+      --glass-highlight: rgba(255, 255, 255, 0.9);
+      --text-primary: #0f172a;
+      --text-secondary: #5a657d;
+      --accent-blue: #0066ff;
+      --accent-blue-glow: rgba(0, 102, 255, 0.3);
+      --pill-bg: #1e2433;
+      --shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { width: 100%; min-height: 100%; background: var(--bg-primary); background-image: var(--bg-gradient); background-attachment: fixed; color: var(--text-primary); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .app-wrapper { position: relative; width: 100%; max-width: 440px; min-height: 100vh; margin: 0 auto; display: flex; flex-direction: column; padding-bottom: 110px; }
+    .bg-watermark { position: fixed; inset: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; opacity: 0.15; z-index: 0; }
+    body.light-theme .bg-watermark { opacity: 0.08; }
+    .splash-screen { position: fixed; inset: 0; z-index: 100; background: #06070a; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; transition: opacity 0.45s ease, transform 0.45s ease; }
+    .splash-screen.hidden { opacity: 0; transform: scale(1.05); pointer-events: none; }
+    .splash-logo { width: 86px; height: 86px; border-radius: 24px; background: linear-gradient(145deg, #141824, #090b10); border: 1px solid rgba(208, 215, 226, 0.25); display: flex; justify-content: center; align-items: center; box-shadow: 0 0 40px rgba(10, 132, 255, 0.35); }
+    .splash-title { font-size: 22px; font-weight: 700; background: linear-gradient(90deg, #ffffff, #9ab8ff, #d0d7e2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .glass { background: var(--glass-bg); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 0 var(--glass-highlight), var(--shadow); }
+    .pressable { transition: transform 0.16s cubic-bezier(0.25, 1, 0.5, 1), background 0.25s ease; cursor: pointer; }
+    .pressable:active { transform: scale(0.97); }
+    .header { position: relative; z-index: 10; padding: calc(16px + env(safe-area-inset-top)) 18px 12px; display: flex; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
+    .brand-badge { width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg, #161b26, #0b0e14); border: 1px solid rgba(208, 215, 226, 0.28); display: flex; align-items: center; justify-content: center; }
+    .icon-btn { width: 38px; height: 38px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(210, 220, 235, 0.22); color: var(--text-primary); font-size: 16px; font-weight: 600; }
+    body.light-theme .icon-btn { background: rgba(15, 23, 42, 0.06); border-color: rgba(15, 23, 42, 0.14); }
+    .view { position: relative; z-index: 5; padding: 6px 18px; display: flex; flex-direction: column; gap: 14px; }
+    .view.hidden { display: none; }
+    .ip-card { border-radius: 18px; padding: 13px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .ip-label { font-size: 11px; color: var(--text-secondary); margin-bottom: 2px; }
+    .ip-value { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .status-pill { padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(154, 164, 184, 0.15); color: var(--text-secondary); white-space: nowrap; }
+    .status-pill.connected { background: rgba(10, 132, 255, 0.2); color: #4da3ff; }
+    .status-pill.active-green { background: rgba(50, 215, 75, 0.18); color: #32d74b; }
+    .status-pill.expired-red { background: rgba(255, 69, 58, 0.18); color: #ff453a; }
+    .power-section { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; padding: 10px 0; }
+    .power-outer { position: relative; width: 172px; height: 172px; border-radius: 50%; display: flex; justify-content: center; align-items: center; background: linear-gradient(145deg, rgba(255,255,255,0.08), rgba(255,255,255,0.01)); border: 1px solid var(--glass-border); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45); transition: box-shadow 0.4s ease, border-color 0.4s ease; }
+    .power-outer.active { border-color: rgba(10, 132, 255, 0.65); box-shadow: 0 0 45px var(--accent-blue-glow), inset 0 0 20px rgba(10, 132, 255, 0.25); }
+    .power-inner-pill { width: 122px; height: 98px; border-radius: 30px; background: var(--pill-bg); border: 1px solid rgba(208, 215, 226, 0.22); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 12px 16px; color: #ffffff; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); }
+    .power-outer.active .power-inner-pill { background: linear-gradient(180deg, #0a84ff, #0055d4); border-color: rgba(255, 255, 255, 0.35); }
+    .power-text { font-size: 15px; font-weight: 600; }
+    .timer-text { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .server-card { border-radius: 20px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .server-select-btn { width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); color: var(--text-primary); display: flex; justify-content: space-between; align-items: center; text-align: left; cursor: pointer; }
+    body.light-theme .server-select-btn { border-color: rgba(15, 23, 42, 0.08); background: rgba(15, 23, 42, 0.03); }
+    .server-info { display: flex; align-items: center; gap: 12px; pointer-events: none; }
+    .server-arrow { color: var(--text-secondary); font-size: 20px; pointer-events: none; }
+    .flag-circle { width: 38px; height: 38px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0; }
+    .server-name { font-size: 15px; font-weight: 600; }
+    .server-ping { font-size: 12px; color: #32d74b; margin-top: 2px; }
+    .server-actions { display: flex; gap: 8px; }
+    .chip-btn { flex: 1; padding: 10px; border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.05); color: var(--text-primary); font-size: 12px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .chip-btn.active { background: rgba(10, 132, 255, 0.2); border-color: var(--accent-blue); color: #4da3ff; }
+    .primary-btn { width: 100%; padding: 13px 16px; border-radius: 14px; border: none; background: linear-gradient(135deg, #0a84ff, #0055d4); color: #ffffff; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 8px 20px rgba(10, 132, 255, 0.35); }
+    .sub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .sub-stat { border-radius: 15px; padding: 11px 10px; text-align: center; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--glass-border); }
+    body.light-theme .sub-stat { background: rgba(15, 23, 42, 0.03); }
+    .sub-stat-val { font-size: 15px; font-weight: 700; margin-bottom: 3px; }
+    .sub-stat-lbl { font-size: 11px; color: var(--text-secondary); }
+    .link-box { padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--glass-border); font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
+    body.light-theme .link-box { background: rgba(15, 23, 42, 0.05); }
+    .spin { animation: spin360 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes spin360 { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-secondary); margin-top: 4px; }
+    .setting-card { border-radius: 18px; padding: 4px 14px; display: flex; flex-direction: column; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; font-size: 14px; border-bottom: 1px solid var(--glass-border); }
+    .setting-row:last-child { border-bottom: none; }
+    .client-select { background: rgba(255, 255, 255, 0.08); color: var(--text-primary); border: 1px solid var(--glass-border); border-radius: 10px; padding: 6px 10px; font-size: 13px; outline: none; }
+    .switch { position: relative; width: 46px; height: 26px; background: rgba(120, 120, 128, 0.32); border-radius: 999px; transition: background 0.25s ease; cursor: pointer; flex-shrink: 0; }
+    .switch.on { background: var(--accent-blue); }
+    .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #ffffff; transition: transform 0.25s cubic-bezier(0.25, 1, 0.5, 1); }
+    .switch.on::after { transform: translateX(20px); }
+    .domain-input-row { display: flex; gap: 8px; margin-top: 8px; }
+    .domain-input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.06); color: var(--text-primary); font-size: 13px; outline: none; }
+    .add-btn { padding: 9px 14px; border-radius: 12px; border: none; background: var(--accent-blue); color: #ffffff; font-weight: 600; font-size: 14px; }
+    .tab-bar { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 14px; right: 14px; max-width: 412px; margin: 0 auto; height: 60px; border-radius: 22px; display: flex; justify-content: space-around; align-items: center; z-index: 40; }
+    .tab-item { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+    .tab-item.active { color: var(--accent-blue); }
+    .modal-sheet { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(8px); display: none; align-items: flex-end; justify-content: center; }
+    .modal-sheet.open { display: flex; }
+    .sheet-content { width: 100%; max-width: 440px; max-height: 82vh; display: flex; flex-direction: column; border-radius: 26px 26px 0 0; padding: 18px 18px calc(24px + env(safe-area-inset-bottom)); }
+    .server-scroll-list { overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+    .country-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; color: var(--text-secondary); margin-top: 8px; margin-bottom: 2px; padding-left: 4px; }
+    .country-group-title:first-child { margin-top: 0; }
+    .qr-wrapper { background: #ffffff; padding: 14px; border-radius: 18px; width: 210px; height: 210px; margin: 10px auto 14px; display: flex; align-items: center; justify-content: center; }
+    .pay-method-tabs { display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--glass-border); margin-bottom: 12px; }
+    .pay-method-btn { flex: 1; padding: 9px 10px; border-radius: 10px; border: none; background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }
+    .pay-method-btn.active { background: var(--accent-blue); color: #ffffff; box-shadow: 0 4px 12px rgba(10, 132, 255, 0.35); }
+    .tariff-card { padding: 13px 15px; border-radius: 16px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.04); display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; }
+    .tariff-card.selected { border-color: var(--accent-blue); background: rgba(10, 132, 255, 0.14); }
+    .tariff-title { font-size: 15px; font-weight: 700; margin-bottom: 2px; }
+    .tariff-desc { font-size: 12px; color: var(--text-secondary); }
+    .tariff-price { font-size: 16px; font-weight: 700; color: #4da3ff; white-space: nowrap; }
+    .sub-bind-row { display: flex; gap: 8px; margin-top: 4px; }
+    .sub-bind-input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(0, 0, 0, 0.25); color: var(--text-primary); font-size: 12px; outline: none; }
+    body.light-theme .sub-bind-input { background: rgba(15, 23, 42, 0.05); }
+    .sub-save-btn { padding: 10px 14px; border-radius: 12px; border: none; background: var(--accent-blue); color: #ffffff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="app-wrapper">
+    <div class="splash-screen" id="splash">
+      <div class="splash-logo">
+        <svg width="44" height="44" viewBox="0 0 100 100" fill="none">
+          <path d="M72 22H36L24 38H64L72 22Z" fill="url(#silverBlue)" />
+          <path d="M28 78H64L76 62H36L28 78Z" fill="url(#silverBlue)" />
+          <path d="M24 38L44 54L60 44L36 38H24Z" fill="#0a84ff" />
+          <path d="M76 62L56 46L40 56L64 62H76Z" fill="#d0d7e2" />
+          <defs>
+            <linearGradient id="silverBlue" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#ffffff" /><stop offset="0.5" stop-color="#9ab8ff" /><stop offset="1" stop-color="#0a84ff" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="splash-title">SocketVPN</div>
+    </div>
+
+    <div class="bg-watermark">
+      <svg width="260" height="260" viewBox="0 0 100 100" fill="none">
+        <path d="M72 22H36L24 38H64L72 22Z" fill="#9ab8ff" />
+        <path d="M28 78H64L76 62H36L28 78Z" fill="#d0d7e2" />
+        <path d="M24 38L52 58L66 48L36 38H24Z" fill="#0a84ff" />
+      </svg>
+    </div>
+
+    <header class="header">
+      <div class="brand">
+        <div class="brand-badge">
+          <svg width="16" height="16" viewBox="0 0 100 100" fill="none">
+            <path d="M72 22H36L24 38H64L72 22Z" fill="#ffffff" />
+            <path d="M28 78H64L76 62H36L28 78Z" fill="#0a84ff" />
+          </svg>
+        </div>
+        <span>SocketVPN</span>
+      </div>
+    </header>
+
+    <section class="view" id="homeView">
+      <div class="ip-card glass pressable" id="copyIpBtn">
+        <div>
+          <div class="ip-label">IP сервера (нажмите для копирования VLESS-ключа)</div>
+          <div class="ip-value" id="ipAddress">82.24.145.164</div>
+        </div>
+        <div class="status-pill" id="statusPill">Готов к запуску</div>
+      </div>
+
+      <div class="power-section">
+        <div class="power-outer pressable" id="powerBtn">
+          <div class="power-inner-pill">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M12 2v10M18.36 6.64a9 9 0 1 1-12.73 0" />
+            </svg>
+            <span class="power-text" id="powerLabel">Старт</span>
+          </div>
+        </div>
+        <div class="timer-text" id="timerDisplay">00:00:00</div>
+      </div>
+
+      <div class="server-card glass">
+        <button type="button" class="server-select-btn" id="openServersBtn">
+          <div class="server-info">
+            <div class="flag-circle" id="serverFlag">🇩🇪</div>
+            <div>
+              <div class="server-name" id="serverName">Германия • Игровой</div>
+              <div class="server-ping" id="serverPing">Замер пинга (порт 443)...</div>
+            </div>
+          </div>
+          <span class="server-arrow">›</span>
+        </button>
+
+        <div class="server-actions">
+          <button type="button" class="chip-btn pressable active" id="autoSelectBtn">⚡ Автовыбор</button>
+          <button type="button" class="chip-btn pressable" id="reloadServersBtn">
+            <span id="reloadIcon">🔄</span> Обновить
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="subView">
+      <div class="ip-card glass">
+        <div>
+          <div class="ip-label" id="tgUserIdLabel">ID: Гость</div>
+          <div class="ip-value" id="tgUserName">Пользователь SocketVPN</div>
+        </div>
+        <div class="status-pill expired-red" id="subStatusBadge">Не привязана</div>
+      </div>
+
+      <div class="sub-grid">
+        <div class="sub-stat glass">
+          <div class="sub-stat-val" id="subDaysVal">—</div>
+          <div class="sub-stat-lbl">Статус</div>
+        </div>
+        <div class="sub-stat glass">
+          <div class="sub-stat-val" id="subTrafficVal">—</div>
+          <div class="sub-stat-lbl">Трафик</div>
+        </div>
+        <div class="sub-stat glass">
+          <div class="sub-stat-val" id="subDevicesVal">—</div>
+          <div class="sub-stat-lbl">Устройств</div>
+        </div>
+      </div>
+
+      <div class="server-card glass" style="padding: 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:13px; font-weight:600;">Личная ссылка подписки</span>
+          <span style="font-size:11px; color:var(--text-secondary);" id="subUntilLabel">вставьте из бота</span>
+        </div>
+        <div class="sub-bind-row">
+          <input type="url" class="sub-bind-input" id="subInput" placeholder="https://... (ссылка подписки из бота)" />
+          <button type="button" class="sub-save-btn pressable" id="saveSubBtn">Сохранить</button>
+        </div>
+        <div class="link-box" id="subLinkText" style="display:none;"></div>
+        <div class="server-actions" style="margin-top:2px;">
+          <button type="button" class="chip-btn pressable" id="copySubBtn">📋 Копировать</button>
+          <button type="button" class="chip-btn pressable" id="showQrBtn">📱 QR-код</button>
+          <button type="button" class="chip-btn pressable active" id="importSubBtn">⚡ В клиент</button>
+        </div>
+      </div>
+
+      <button type="button" class="primary-btn pressable" id="renewSubBtn">💳 Продлить или купить подписку</button>
+
+      <div class="section-title">Партнёрская программа • 10%</div>
+      <div class="server-card glass" style="padding: 14px;">
+        <div style="font-size:13px; color:var(--text-secondary); line-height:1.4;">
+          Приглашайте друзей по своей ссылке и получайте <strong style="color:var(--text-primary);">10% на баланс</strong> с каждой их оплаты.
+        </div>
+        <div class="link-box" id="refLinkText"></div>
+        <div class="server-actions">
+          <button type="button" class="chip-btn pressable" id="copyRefBtn">🔗 Скопировать</button>
+          <button type="button" class="chip-btn pressable active" id="shareRefBtn">📤 Пригласить друга</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="settingsView">
+      <div class="section-title">Внешний вид и VPN-клиент</div>
+      <div class="setting-card glass">
+        <div class="setting-row">
+          <span>Светлая тема</span>
+          <div class="switch" id="themeSwitch"></div>
+        </div>
+        <div class="setting-row">
+          <span>Клиент для запуска</span>
+          (function () {
+      var p = new URLSearchParams(window.location.search);
+      var redir = p.get("redirect");
+      if (redir) {
+        document.body.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;padding:24px;text-align:center;color:#fff;font-family:sans-serif;gap:16px;"><div style="font-size:18px;font-weight:700;">Открываем VPN-клиент...</div><div style="font-size:13px;color:#9aa4b8;">Если приложение не открылось автоматически, нажмите кнопку ниже:</div><a id="manualOpenBtn" href="#" style="padding:14px 24px;border-radius:14px;background:#0a84ff;color:#fff;text-decoration:none;font-weight:600;font-size:15px;">Открыть клиент</a></div>';
+        var btn = document.getElementById("manualOpenBtn");
+        if (btn) btn.href = redir;
+        window.location.href = redir;
+        return;
+      }
+    })();
+      <div class="section-title">Выборочное туннелирование • Приложения</div>
+      <div class="setting-card glass">
+        <div class="setting-row"><span>📱 Telegram</span><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+        <div class="setting-row"><span>▶️ YouTube</span><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+        <div class="setting-row"><span>🏦 Банковские приложения (обход)</span><div class="switch" onclick="this.classList.toggle('on')"></div></div>
+      </div>
+
+      <div class="section-title">Выборочное туннелирование • Сайты</div>
+      <div class="setting-card glass" style="padding-bottom: 12px;">
+        <div id="domainList">
+          <div class="setting-row"><span>youtube.com</span><span style="color: #32d74b; font-size: 12px;">Через VPN</span></div>
+          <div class="setting-row"><span>gosuslugi.ru</span><span style="color: var(--text-secondary); font-size: 12px;">Напрямую</span></div>
+        </div>
+        <div class="domain-input-row">
+          <input type="text" class="domain-input" id="domainInput" placeholder="Добавить домен (например, x.com)" />
+          <button type="button" class="add-btn pressable" id="addDomainBtn">+</button>
+        </div>
+      </div>
+    </section>
+
+    <nav class="tab-bar glass">
+      <div class="tab-item pressable active" id="tabHome"><span style="font-size: 17px;">🛡️</span><span>Подключение</span></div>
+      <div class="tab-item pressable" id="tabSub"><span style="font-size: 17px;">💎</span><span>Подписка</span></div>
+      <div class="tab-item pressable" id="tabSettings"><span style="font-size: 17px;">⚙️</span><span>Настройки</span></div>
+    </nav>
+
+    <div class="modal-sheet" id="serverModal">
+      <div class="sheet-content glass">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-shrink:0;">
+          <strong style="font-size:16px;">Выберите сервер (9 узлов)</strong>
+          <button type="button" class="icon-btn pressable" id="closeModalBtn">✕</button>
+        </div>
+        <div id="serverListContainer" class="server-scroll-list"></div>
+      </div>
+    </div>
+
+    <div class="modal-sheet" id="qrModal">
+      <div class="sheet-content glass" style="text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong style="font-size:16px;">QR-код подписки</strong>
+          <button type="button" class="icon-btn pressable" id="closeQrBtn">✕</button>
+        </div>
+        <div class="qr-wrapper"><img id="qrImage" alt="QR подписки" style="width:182px; height:182px;" /></div>
+        <div style="font-size:12px; color:var(--text-secondary);">Отсканируйте в приложении Happ, v2rayNG или Streisand</div>
+      </div>
+    </div>
+
+    <div class="modal-sheet" id="payModal">
+      <div class="sheet-content glass">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <strong style="font-size:16px;">Продление подписки</strong>
+          <button type="button" class="icon-btn pressable" id="closePayBtn">✕</button>
+        </div>
+        <div class="pay-method-tabs">
+          <button type="button" class="pay-method-btn active" id="methodRubBtn">💳 Карта / СБП (₽)</button>
+          <button type="button" class="pay-method-btn" id="methodStarsBtn">⭐️ Telegram Stars</button>
+        </div>
+        <div id="tariffList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
+        <button type="button" class="primary-btn pressable" id="confirmPayBtn">Оплатить 1 месяц • 75 ₽</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    setTimeout(function () {
+      var sp = document.getElementById("splash");
+      if (sp) { sp.classList.add("hidden"); sp.style.display = "none"; }
+    }, 850);
+
+    var BOT_USERNAME = "SockeetVPNbot";
+    var tg = window.Telegram ? window.Telegram.WebApp : null;
+    var themeSwitch = document.getElementById("themeSwitch");
+
+    if (tg) {
+      try {
+        tg.ready();
+        tg.expand();
+        if (tg.setHeaderColor) tg.setHeaderColor("#07080c");
+        if (tg.setBackgroundColor) tg.setBackgroundColor("#07080c");
+      } catch (e) {}
+    }
+
+    function haptic(style) {
+      try {
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(style || "light");
+      } catch (e) {}
+    }
+
+                    (function () {
+      var p = new URLSearchParams(window.location.search);
+      var redir = p.get("redirect");
+      if (redir) {
+        var isAndroid = /Android/i.test(navigator.userAgent);
+        var finalHref = redir;
+        if (isAndroid && redir.indexOf("happ://") === 0) {
+          finalHref = "intent://" + redir.slice(7) + "#Intent;scheme=happ;end";
+        } else if (isAndroid && redir.indexOf("incy://") === 0) {
+          finalHref = "intent://" + redir.slice(7) + "#Intent;scheme=incy;end";
+        }
+        document.body.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center;background:#07080c;color:#fff;font-family:-apple-system,sans-serif;gap:16px;"><div style="font-size:20px;font-weight:700;">Запуск VPN-клиента</div><div style="font-size:13px;color:#9aa4b8;max-width:300px;">Ссылка скопирована. Нажмите кнопку ниже, чтобы открыть клиент:</div><a id="manualOpenBtn" href="#" style="padding:16px 30px;border-radius:14px;background:#0a84ff;color:#fff;text-decoration:none;font-weight:700;font-size:16px;">⚡ Открыть в приложении</a></div>';
+        document.getElementById("manualOpenBtn").href = finalHref;
+      }
+    })();
+    function openExternalDeepLink(deepLink) {
+      var baseAppUrl = window.location.origin + window.location.pathname;
+      var bridgeUrl = baseAppUrl + "?redirect=" + encodeURIComponent(deepLink);
+      if (tg && tg.openLink) {
+        tg.openLink(bridgeUrl, { try_instant_view: false });
+      } else {
+        window.open(bridgeUrl, "_blank");
+      }
+    }
+
+        var params = new URLSearchParams(window.location.search);
+    var tgUser = (tg && tg.initDataUnsafe) ? tg.initDataUnsafe.user : null;
+    var userId = (tgUser && tgUser.id) ? tgUser.id : (params.get("uid") || "guest");
+    var fullName = tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : "Пользователь SocketVPN";
+
+    document.getElementById("tgUserName").textContent = fullName;
+    document.getElementById("tgUserIdLabel").textContent = "Telegram ID: " + userId;
+
+    var STORAGE_SUB_KEY = "socketvpn_sub_url_" + userId;
+    var subscriptionUrl = params.get("sub") || localStorage.getItem(STORAGE_SUB_KEY) || "";
+    var referralUrl = "https://" + "t.me/" + BOT_USERNAME + "?start=ref_" + userId;
+    document.getElementById("refLinkText").textContent = referralUrl;
+
+    var subInput = document.getElementById("subInput");
+    var subLinkText = document.getElementById("subLinkText");
+    var subStatusBadge = document.getElementById("subStatusBadge");
+    var subDaysVal = document.getElementById("subDaysVal");
+    var subTrafficVal = document.getElementById("subTrafficVal");
+    var subDevicesVal = document.getElementById("subDevicesVal");
+    var subUntilLabel = document.getElementById("subUntilLabel");
+
+    var servers = [
+      { country: "Германия", flag: "🇩🇪", name: "Германия • Игровой", proto: "TCP", ip: "82.24.145.164", pingHost: "3b5118t.de18.safetunn.shop", port: 443, ping: null, vlessUrl: "vless://42195fbb-0b7c-4b8b-8655-5f7ebd24f95c@3b5118t.de18.safetunn.shop:443?type=tcp&security=reality&sni=3b5118t.de18.safetunn.shop&fp=firefox&pbk=Vq82Yu-nw7uWl4jSDBxgb-u-u9VAdcW-yCdule2NIl8&sid=25d4f64c8ff76997&spx=%2F&encryption=none#%F0%9F%87%A9%F0%9F%87%AA%20%D0%93%D0%B5%D1%80%D0%BC%D0%B0%D0%BD%D0%B8%D1%8F%20%C2%B7%20%D0%B8%D0%B3%D1%80%D0%BE%D0%B2%D0%BE%D0%B9%F0%9F%8E%AE" },
+      { country: "Германия", flag: "🇩🇪", name: "Германия • Резерв", proto: "gRPC", ip: "82.24.145.164", pingHost: "e610e7g.de18.safetunn.shop", port: 443, ping: null, vlessUrl: "vless://42195fbb-0b7c-4b8b-8655-5f7ebd24f95c@e610e7g.de18.safetunn.shop:443?type=grpc&security=reality&serviceName=8c07bf2a7955&sni=e610e7g.de18.safetunn.shop&fp=firefox&pbk=cyG1aI2uW2cLR3Fb0QT1BNOwlKpxJ5olk8zSuPNwsD8&sid=59453fc42c217562&spx=%2F&encryption=none#%F0%9F%87%A9%F0%9F%87%AA%20%D0%93%D0%B5%D1%80%D0%BC%D0%B0%D0%BD%D0%B8%D1%8F%20%C2%B7%20%D1%80%D0%B5%D0%B7%D0%B5%D1%80%D0%B2%F0%9F%94%90" },
+      { country: "Германия", flag: "🇩🇪", name: "Германия • Ютуб", proto: "XHTTP", ip: "82.24.145.164", pingHost: "56d05bx.de18.safetunn.shop", port: 443, ping: null, vlessUrl: "vless://42195fbb-0b7c-4b8b-8655-5f7ebd24f95c@56d05bx.de18.safetunn.shop:443?type=xhttp&security=reality&path=%2F70f3dd38cdaa&mode=auto&sni=56d05bx.de18.safetunn.shop&fp=firefox&pbk=a3hpWXxL-XefqNszaREPjwWTDfDi9h4hXKvOMH7EZ1o&sid=94bb19ff3f5d1328&spx=%2F&encryption=none#%F0%9F%87%A9%F0%9F%87%AA%20%D0%93%D0%B5%D1%80%D0%BC%D0%B0%D0%BD%D0%B8%D1%8F%20%C2%B7%20%D1%8E%D1%82%D1%83%D0%B1%F0%9F%93%BA" },
+      { country: "Польша", flag: "🇵🇱", name: "Польша • Соцсети", proto: "TCP", ip: "153.52.92.13", pingHost: "d1e570t.pl9.pellwick.top", port: 443, ping: null, vlessUrl: "vless://6ed677cf-d0e9-4ee5-be6e-f6a390883b5c@d1e570t.pl9.pellwick.top:443?type=tcp&security=reality&sni=d1e570t.pl9.pellwick.top&fp=firefox&pbk=ovXJ8SBWRyFfGrYfGZFDKoAn9b9OrPhCDRpuIQ0dDTg&sid=653ad50605e9fc39&spx=%2F&encryption=none#%F0%9F%87%B5%F0%9F%87%B1%20%D0%9F%D0%BE%D0%BB%D1%8C%D1%88%D0%B0%20%C2%B7%20%D1%81%D0%BE%D1%86%D1%81%D0%B5%D1%82%D0%B8%F0%9F%94%B5" },
+      { country: "Польша", flag: "🇵🇱", name: "Польша • Ютуб", proto: "gRPC", ip: "153.52.92.13", pingHost: "73acb9g.pl9.pellwick.top", port: 443, ping: null, vlessUrl: "vless://6ed677cf-d0e9-4ee5-be6e-f6a390883b5c@73acb9g.pl9.pellwick.top:443?type=grpc&security=reality&serviceName=b21f826daa5c&sni=73acb9g.pl9.pellwick.top&fp=firefox&pbk=ImDnKyFe6Q2YcIMGaSxN1Z4fh3ouoCFuCJMHgevz-no&sid=386e71840270a786&spx=%2F&encryption=none#%F0%9F%87%B5%F0%9F%87%B1%20%D0%9F%D0%BE%D0%BB%D1%8C%D1%88%D0%B0%20%C2%B7%20%D1%8E%D1%82%D1%83%D0%B1%F0%9F%93%BA" },
+      { country: "Польша", flag: "🇵🇱", name: "Польша • Звонки", proto: "XHTTP", ip: "153.52.92.13", pingHost: "eb8d06x.pl9.pellwick.top", port: 443, ping: null, vlessUrl: "vless://6ed677cf-d0e9-4ee5-be6e-f6a390883b5c@eb8d06x.pl9.pellwick.top:443?type=xhttp&security=reality&path=%2Fea2479c224be&mode=auto&sni=eb8d06x.pl9.pellwick.top&fp=firefox&pbk=dL83scek8oeRNzDq7f5dVwqQ47GBsTPBexqHIdXBYSc&sid=d481137e7f499d9a&spx=%2F&encryption=none#%F0%9F%87%B5%F0%9F%87%B1%20%D0%9F%D0%BE%D0%BB%D1%8C%D1%88%D0%B0%20%C2%B7%20%D0%B7%D0%B2%D0%BE%D0%BD%D0%BA%D0%B8%F0%9F%93%B1" },
+      { country: "Нидерланды", flag: "🇳🇱", name: "Нидерланды • Игровой", proto: "TCP", ip: "79.182.72.151", pingHost: "35ac06t.nl6.dunmore.icu", port: 443, ping: null, vlessUrl: "vless://897c0df6-3a17-4101-b66c-6307fa4cef1c@35ac06t.nl6.dunmore.icu:443?type=tcp&security=reality&sni=35ac06t.nl6.dunmore.icu&fp=firefox&pbk=p3Kz2v0N3bxC44qhWgrj84v-ypcYJwlFJbWPpO0OV2s&sid=da3f2c0d12b56043&spx=%2F&encryption=none#%F0%9F%87%B3%F0%9F%87%B1%20%D0%9D%D0%B8%D0%B4%D0%B5%D1%80%D0%BB%D0%B0%D0%BD%D0%B4%D1%8B%20%C2%B7%20%D0%B8%D0%B3%D1%80%D0%BE%D0%B2%D0%BE%D0%B9%F0%9F%8E%AE" },
+      { country: "Нидерланды", flag: "🇳🇱", name: "Нидерланды • Ютуб", proto: "gRPC", ip: "79.182.72.151", pingHost: "dfcd4cg.nl6.dunmore.icu", port: 443, ping: null, vlessUrl: "vless://897c0df6-3a17-4101-b66c-6307fa4cef1c@dfcd4cg.nl6.dunmore.icu:443?type=grpc&security=reality&serviceName=7ce576f0f1ae&sni=dfcd4cg.nl6.dunmore.icu&fp=firefox&pbk=yIiReEQ34wRKeV59r11yD2HlSpfhUtoN_8XpluXN9y4&sid=6f4417d1906d11eb&spx=%2F&encryption=none#%F0%9F%87%B3%F0%9F%87%B1%20%D0%9D%D0%B8%D0%B4%D0%B5%D1%80%D0%BB%D0%B0%D0%BD%D0%B4%D1%8B%20%C2%B7%20%D1%8E%D1%82%D1%83%D0%B1%F0%9F%93%BA" },
+      { country: "Нидерланды", flag: "🇳🇱", name: "Нидерланды • Звонки", proto: "XHTTP", ip: "79.182.72.151", pingHost: "acadadx.nl6.dunmore.icu", port: 443, ping: null, vlessUrl: "vless://897c0df6-3a17-4101-b66c-6307fa4cef1c@acadadx.nl6.dunmore.icu:443?type=xhttp&security=reality&path=%2F6c9e104f84bc&mode=auto&sni=acadadx.nl6.dunmore.icu&fp=firefox&pbk=i-nv8jdfh47pY-jnOxGyfzS8tHgFls3mOnxvp3K07Vk&sid=d531320ecd2a8742&spx=%2F&encryption=none#%F0%9F%87%B3%F0%9F%87%B1%20%D0%9D%D0%B8%D0%B4%D0%B5%D1%80%D0%BB%D0%B0%D0%BD%D0%B4%D1%8B%20%C2%B7%20%D0%B7%D0%B2%D0%BE%D0%BD%D0%BA%D0%B8%F0%9F%93%B1" }
+    ];
+    var currentServer = servers[0];
+
+    function decodeSubPayload(raw) {
+      var trimmed = raw.trim();
+      if (trimmed.indexOf("vless://") !== -1) return trimmed;
+      try {
+        var norm = trimmed.replace(/-/g, "+").replace(/_/g, "/");
+        while (norm.length % 4 !== 0) norm += "=";
+        return decodeURIComponent(escape(atob(norm)));
+      } catch (e) {
+        return trimmed;
+      }
+    }
+
+    function applyPersonalVlessKeys(text) {
+      var lines = text.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.indexOf("vless://") === 0; });
+      if (lines.length === 0) return 0;
+      var matched = 0;
+      lines.forEach(function (link) {
+        var atPart = link.split("@")[1] || "";
+        var host = (atPart.split(":")[0] || "").toLowerCase();
+        for (var i = 0; i < servers.length; i++) {
+          if (servers[i].pingHost.toLowerCase() === host) {
+            servers[i].vlessUrl = link;
+            matched++;
+            break;
+          }
+        }
+      });
+      if (matched === 0) {
+        for (var j = 0; j < Math.min(lines.length, servers.length); j++) {
+          servers[j].vlessUrl = lines[j];
+          matched++;
+        }
+      }
+      return matched;
+    }
+
+    async function syncSubscription(url, showAlert) {
+      var cleanUrl = (url || "").trim();
+      if (!cleanUrl || cleanUrl.indexOf("http") !== 0) {
+        subStatusBadge.textContent = "Не привязана";
+        subStatusBadge.classList.remove("active-green");
+        subStatusBadge.classList.add("expired-red");
+        subDaysVal.textContent = "—";
+        subTrafficVal.textContent = "—";
+        subDevicesVal.textContent = "—";
+        subUntilLabel.textContent = "вставьте ссылку из бота";
+        subLinkText.style.display = "none";
+        return;
+      }
+      subscriptionUrl = cleanUrl;
+      localStorage.setItem(STORAGE_SUB_KEY, cleanUrl);
+      subInput.value = cleanUrl;
+      subLinkText.textContent = cleanUrl;
+      subLinkText.style.display = "block";
+
+      var qDays = params.get("days");
+      var qUntil = params.get("until");
+      var qDevices = params.get("devices");
+
+      subStatusBadge.textContent = "Проверка...";
+      subStatusBadge.classList.remove("expired-red");
+      subStatusBadge.classList.add("active-green");
+      subDaysVal.textContent = qDays ? (qDays + " дн.") : "Активна";
+      subTrafficVal.textContent = params.get("traffic") || "Безлимит";
+      subDevicesVal.textContent = qDevices || "По тарифу";
+      subUntilLabel.textContent = qUntil ? ("до " + qUntil) : "привязана";
+
+      try {
+        var resp = await fetch(cleanUrl, { cache: "no-store" });
+        if (resp.ok) {
+          var bodyText = await resp.text();
+          var decoded = decodeSubPayload(bodyText);
+          var count = applyPersonalVlessKeys(decoded);
+          subStatusBadge.textContent = count > 0 ? ("Активна (" + count + " узл.)") : "Активна";
+          if (showAlert) alert("Подписка привязана! Загружено узлов: " + count);
+        } else {
+          subStatusBadge.textContent = "Сохранена";
+        }
+      } catch (e) {
+        subStatusBadge.textContent = "Сохранена";
+        if (showAlert) alert("Ссылка сохранена. Нажмите «⚡ В клиент», чтобы открыть её в Happ.");
+      }
+    }
+
+    document.getElementById("saveSubBtn").addEventListener("click", function () {
+      haptic("medium");
+      var val = subInput.value.trim();
+      if (!val || val.indexOf("http") !== 0) {
+        alert("Вставьте корректную ссылку подписки, начинающуюся с https://");
+        return;
+      }
+      syncSubscription(val, true);
+    });
+
+    function requireValidSub() {
+      if (!subscriptionUrl || subscriptionUrl.indexOf("http") !== 0) {
+        alert("Сначала вставьте вашу личную ссылку подписки из бота в поле выше и нажмите «Сохранить».");
+        subInput.focus();
+        return false;
+      }
+      return true;
+    }
+
+    document.getElementById("copySubBtn").addEventListener("click", function (e) {
+      haptic("light");
+      if (!requireValidSub()) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(subscriptionUrl);
+      var btn = e.currentTarget;
+      btn.textContent = "✓ Скопировано";
+      setTimeout(function () { btn.textContent = "📋 Копировать"; }, 1400);
+    });
+
+    document.getElementById("importSubBtn").addEventListener("click", function () {
+      haptic("medium");
+      if (!requireValidSub()) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(subscriptionUrl);
+      var scheme = document.getElementById("vpnClientSelect").value;
+      var deepLink = scheme.indexOf("happ://") === 0 ? ("happ://add/" + subscriptionUrl) : (scheme + encodeURIComponent(subscriptionUrl));
+      setTimeout(function () { openExternalDeepLink(deepLink); }, 120);
+    });
+
+    var qrModal = document.getElementById("qrModal");
+    document.getElementById("showQrBtn").addEventListener("click", function () {
+      haptic("light");
+      if (!requireValidSub()) return;
+      if (window.QRious) {
+        var qr = new QRious({ value: subscriptionUrl, size: 200, level: "M" });
+        document.getElementById("qrImage").src = qr.toDataURL();
+      }
+      qrModal.classList.add("open");
+    });
+    document.getElementById("closeQrBtn").addEventListener("click", function () { qrModal.classList.remove("open"); });
+    qrModal.addEventListener("click", function (e) { if (e.target === qrModal) qrModal.classList.remove("open"); });
+
+    var tariffs = [
+      { id: "1m", title: "1 месяц", desc: "Безлимит трафика · 2 устройства", rub: 75, stars: 53 },
+      { id: "3m", title: "3 месяца", desc: "Безлимит трафика · 3 устройства", rub: 220, stars: 154 },
+      { id: "6m", title: "6 месяцев", desc: "Безлимит трафика · 5 устройств", rub: 450, stars: 315 }
+    ];
+    var selectedTariff = tariffs[0];
+    var payCurrency = "rub";
+
+    var payModal = document.getElementById("payModal");
+    var tariffListEl = document.getElementById("tariffList");
+    var confirmPayBtn = document.getElementById("confirmPayBtn");
+    var methodRubBtn = document.getElementById("methodRubBtn");
+    var methodStarsBtn = document.getElementById("methodStarsBtn");
+
+    function renderTariffs() {
+      tariffListEl.innerHTML = "";
+      tariffs.forEach(function (t) {
+        var card = document.createElement("div");
+        card.className = "tariff-card pressable" + (t.id === selectedTariff.id ? " selected" : "");
+        var priceLabel = payCurrency === "rub" ? (t.rub + " ₽") : (t.stars + " ⭐️");
+        card.innerHTML = '<div><div class="tariff-title">' + t.title + '</div><div class="tariff-desc">' + t.desc + '</div></div><div class="tariff-price">' + priceLabel + '</div>';
+        card.onclick = function () {
+          haptic("light");
+          selectedTariff = t;
+          renderTariffs();
+        };
+        tariffListEl.appendChild(card);
+      });
+      var totalStr = payCurrency === "rub" ? (selectedTariff.rub + " ₽") : (selectedTariff.stars + " ⭐️");
+      confirmPayBtn.textContent = "Оплатить " + selectedTariff.title + " • " + totalStr;
+    }
+
+    methodRubBtn.addEventListener("click", function () {
+      haptic("light");
+      payCurrency = "rub";
+      methodRubBtn.classList.add("active");
+      methodStarsBtn.classList.remove("active");
+      renderTariffs();
+    });
+
+    methodStarsBtn.addEventListener("click", function () {
+      haptic("light");
+      payCurrency = "stars";
+      methodStarsBtn.classList.add("active");
+      methodRubBtn.classList.remove("active");
+      renderTariffs();
+    });
+
+    document.getElementById("renewSubBtn").addEventListener("click", function () {
+      haptic("medium");
+      renderTariffs();
+      payModal.classList.add("open");
+    });
+
+    document.getElementById("closePayBtn").addEventListener("click", function () { payModal.classList.remove("open"); });
+    payModal.addEventListener("click", function (e) { if (e.target === payModal) payModal.classList.remove("open"); });
+
+    confirmPayBtn.addEventListener("click", function () {
+      haptic("medium");
+      if (tg && tg.close) {
+        tg.close();
+      } else {
+        window.open("https://" + "t.me/" + BOT_USERNAME, "_blank");
+      }
+    });
+    document.getElementById("copyRefBtn").addEventListener("click", function (e) {
+      haptic("light");
+      if (navigator.clipboard) navigator.clipboard.writeText(referralUrl);
+      var btn = e.currentTarget;
+      btn.textContent = "✓ Скопировано";
+      setTimeout(function () { btn.textContent = "🔗 Скопировать"; }, 1400);
+    });
+
+    document.getElementById("shareRefBtn").addEventListener("click", function () {
+      haptic("light");
+      var shareText = encodeURIComponent("Быстрый VPN с серверами в Германии, Польше и Нидерландах — подключайся:");
+      var shareUrl = "https://" + "t.me/share/url?url=" + encodeURIComponent(referralUrl) + "&text=" + shareText;
+      if (tg && tg.openTelegramLink) tg.openTelegramLink(shareUrl);
+      else window.open(shareUrl, "_blank");
+    });
+
+    var isConnected = false;
+    var seconds = 0;
+    var timerInterval = null;
+
+    async function singleProbe(url) {
+      var controller = new AbortController();
+      var timeoutId = setTimeout(function () { controller.abort(); }, 2200);
+      var start = performance.now();
+      try {
+        await fetch(url, { method: "HEAD", mode: "no-cors", cache: "no-store", keepalive: true, signal: controller.signal });
+        clearTimeout(timeoutId);        return Math.round(performance.now() - start);
+      } catch (err) {
+        clearTimeout(timeoutId);
+        var elapsed = Math.round(performance.now() - start);
+        return elapsed < 2100 ? elapsed : 999;
+      }
+    }
+
+    async function measureMinimalPing(server) {
+      var baseUrl = "https://" + server.pingHost + ":" + server.port;
+      await singleProbe(baseUrl + "/?w=" + Date.now());
+      var samples = [];
+      for (var i = 0; i < 3; i++) {
+        var ms = await singleProbe(baseUrl + "/?p=" + i + "_" + Date.now());
+        if (ms < 999) samples.push(ms);
+      }
+      server.ping = samples.length > 0 ? Math.max(1, Math.min.apply(null, samples)) : 999;
+      return server.ping;
+    }
+
+    async function pingAllServers(autoPick) {
+      document.getElementById("serverPing").textContent = "Замер минимального пинга...";
+      await Promise.all(servers.map(function (s) { return measureMinimalPing(s); }));
+      if (autoPick) {
+        var sorted = servers.slice().sort(function (a, b) {
+          return (a.ping !== null ? a.ping : 999) - (b.ping !== null ? b.ping : 999);
+        });
+        currentServer = sorted[0];
+      }
+      updateServerUI();
+    }
+
+    var powerBtn = document.getElementById("powerBtn");
+    var powerLabel = document.getElementById("powerLabel");
+    var statusPill = document.getElementById("statusPill");
+    var ipAddress = document.getElementById("ipAddress");
+    var timerDisplay = document.getElementById("timerDisplay");
+
+    powerBtn.addEventListener("click", function () {
+      haptic("medium");
+      isConnected = !isConnected;
+      if (isConnected) {
+        powerBtn.classList.add("active");
+        powerLabel.textContent = "Стоп";
+        statusPill.textContent = "Ключ передан";
+        statusPill.classList.add("connected");
+        ipAddress.textContent = currentServer.ip;
+
+        clearInterval(timerInterval);
+        seconds = 0;
+        timerDisplay.textContent = "00:00:00";
+        timerInterval = setInterval(function () {
+          seconds++;
+          var hrs = String(Math.floor(seconds / 3600)).padStart(2, "0");
+          var mins = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
+          var secs = String(seconds % 60).padStart(2, "0");
+          timerDisplay.textContent = hrs + ":" + mins + ":" + secs;
+        }, 1000);
+
+                var targetLink = (subscriptionUrl && subscriptionUrl.indexOf("http") === 0) ? subscriptionUrl : currentServer.vlessUrl;
+        if (navigator.clipboard) navigator.clipboard.writeText(targetLink);
+        var scheme = document.getElementById("vpnClientSelect").value;
+        var deepLink = scheme.indexOf("happ://") === 0
+          ? ("happ://add/" + targetLink)
+          : (scheme + encodeURIComponent(targetLink));
+        openExternalDeepLink(deepLink);             
+} else {
+        powerBtn.classList.remove("active");
+        powerLabel.textContent = "Старт";
+        statusPill.textContent = "Не защищено";
+        statusPill.classList.remove("connected");
+        clearInterval(timerInterval);
+        seconds = 0;
+        timerDisplay.textContent = "00:00:00";
+      }
+    });
+
+    document.getElementById("copyIpBtn").addEventListener("click", function () {
+      haptic("light");
+      if (navigator.clipboard) navigator.clipboard.writeText(currentServer.vlessUrl);
+      var prev = statusPill.textContent;
+      statusPill.textContent = "VLESS-ключ скопирован!";
+      setTimeout(function () { statusPill.textContent = prev; }, 1400);
+    });
+
+    document.getElementById("reloadServersBtn").addEventListener("click", async function (e) {
+      e.stopPropagation();
+      haptic("light");
+      var icon = document.getElementById("reloadIcon");
+      icon.classList.remove("spin");
+      void icon.offsetWidth;
+      icon.classList.add("spin");
+      await pingAllServers(document.getElementById("autoSelectBtn").classList.contains("active"));
+    });
+
+    document.getElementById("autoSelectBtn").addEventListener("click", async function (e) {
+      e.stopPropagation();
+      haptic("light");
+      e.currentTarget.classList.add("active");
+      await pingAllServers(true);
+    });
+
+    function updateServerUI() {
+      document.getElementById("serverFlag").textContent = currentServer.flag;
+      document.getElementById("serverName").textContent = currentServer.name;
+      ipAddress.textContent = currentServer.ip;
+      var pingText = "Замер...";
+      if (currentServer.ping !== null) {
+        pingText = currentServer.ping >= 999 ? "Таймаут (443) • " + currentServer.proto : "Пинг: " + currentServer.ping + " мс • " + currentServer.proto;
+      }
+      document.getElementById("serverPing").textContent = pingText;
+    }
+
+    var serverModal = document.getElementById("serverModal");
+    var serverListContainer = document.getElementById("serverListContainer");
+
+    document.getElementById("openServersBtn").addEventListener("click", function () {
+      haptic("light");
+      serverListContainer.innerHTML = "";
+      var lastCountry = "";
+      servers.forEach(function (s) {
+        if (s.country !== lastCountry) {
+          lastCountry = s.country;
+          var groupTitle = document.createElement("div");
+          groupTitle.className = "country-group-title";
+          groupTitle.textContent = s.flag + " " + s.country;
+          serverListContainer.appendChild(groupTitle);
+        }
+        var row = document.createElement("div");
+        row.className = "ip-card glass pressable";
+        var pStr = s.ping === null ? "..." : (s.ping >= 999 ? "Таймаут" : s.ping + " мс");
+        row.innerHTML = '<div class="server-info"><div class="flag-circle">' + s.flag + '</div><div><div class="server-name">' + s.name + '</div><div class="server-ping">' + s.proto + ' • Пинг: ' + pStr + '</div></div></div><span>' + (s.name === currentServer.name ? "✓" : "") + '</span>';
+        row.onclick = function () {
+          haptic("light");
+          currentServer = s;
+          document.getElementById("autoSelectBtn").classList.remove("active");
+          updateServerUI();
+          serverModal.classList.remove("open");
+        };
+        serverListContainer.appendChild(row);
+      });
+      serverModal.classList.add("open");
+    });
+
+    document.getElementById("closeModalBtn").addEventListener("click", function () { serverModal.classList.remove("open"); });
+    serverModal.addEventListener("click", function (e) { if (e.target === serverModal) serverModal.classList.remove("open"); });
+
+    var views = { home: document.getElementById("homeView"), sub: document.getElementById("subView"), settings: document.getElementById("settingsView") };
+    var tabs = { home: document.getElementById("tabHome"), sub: document.getElementById("tabSub"), settings: document.getElementById("tabSettings") };
+
+    function switchTab(target) {
+      haptic("light");
+      Object.keys(views).forEach(function (key) {
+        views[key].classList.toggle("hidden", key !== target);
+        tabs[key].classList.toggle("active", key === target);
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    tabs.home.addEventListener("click", function () { switchTab("home"); });
+    tabs.sub.addEventListener("click", function () { switchTab("sub"); });
+    tabs.settings.addEventListener("click", function () { switchTab("settings"); });
+
+    themeSwitch.addEventListener("click", function () {
+      haptic("light");
+      document.body.classList.toggle("light-theme");
+      themeSwitch.classList.toggle("on", document.body.classList.contains("light-theme"));
+    });
+
+    document.getElementById("addDomainBtn").addEventListener("click", function () {
+      var input = document.getElementById("domainInput");
+      var val = input.value.trim();
+      if (!val) return;
+      haptic("light");
+      var row = document.createElement("div");
+      row.className = "setting-row";
+      row.innerHTML = '<span>' + val + '</span><span style="color: #32d74b; font-size: 12px;">Через VPN</span>';
+      document.getElementById("domainList").appendChild(row);
+      input.value = "";
+    });
+
+    syncSubscription(subscriptionUrl, false);
+    pingAllServers(true);
+  </script>
+</body>
+</html>
+
+        
